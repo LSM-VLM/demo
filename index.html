@@ -1,0 +1,175 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="canonical" href="https://lsm-vlm.github.io/demo/">
+  <title>LSM-VLM: Combining Long- and Short-Term Memory with a World Model for 3D Spatial Reasoning</title>
+  <meta name="description" content="Explore how LSM-VLM retrieves observed views, generates missing viewpoints and updates spatial memory for 3D question answering.">
+  <link rel="icon" href="static/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/css/index.css">
+  <script defer src="static/js/index.js"></script>
+</head>
+<body id="top">
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="start" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+</svg>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="#top"><img src="static/images/favicon.svg" alt="" width="30" height="30">LSM-VLM</a>
+    <div class="links" id="links">
+      <a href="#overview">Overview</a><a href="#method">Method</a><a href="#cases">Case studies</a><a href="#results">Results</a><a href="#citation">BibTeX</a>
+    </div>
+    <a class="pill dark" href="https://lsm-vlm.github.io/demo/static/LSM-VLM.pdf" target="_blank" rel="noopener">Paper PDF <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <button id="menu" aria-label="Toggle navigation" aria-controls="links" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  </nav>
+</header>
+<main>
+  <section id="overview" class="wrap">
+    <div class="intro">
+      <h1><span>LSM-VLM</span> Combining Long- and <span class="term">Short-Term</span> Memory<br> with a World Model for 3D Spatial Reasoning</h1>
+      <div class="authors">
+        <a href="https://openreview.net/profile?id=~Jiageng_Liu1">Jiageng Liu<sup>1</sup></a>
+        <a href="https://openreview.net/profile?id=~Nirav_Savaliya1">Nirav Savaliya<sup>2</sup></a>
+        <a href="https://openreview.net/profile?id=~Faizan_Siddiqui1">Faizan Siddiqui<sup>2</sup></a>
+        <a href="https://openreview.net/profile?id=~Sahith_Reddy_Chada1">Sahith Reddy Chada<sup>2</sup></a>
+        <a href="https://openreview.net/profile?id=~Enna_Sachdeva2">Enna Sachdeva<sup>2</sup></a>
+      </div>
+      <div class="affiliations"><span><sup>1</sup> University of California, Los Angeles</span><span><sup>2</sup> Honda Research Institution US</span></div>
+    </div>
+    <figure class="demo">
+      <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 1-8 8H5l-3 2 2-6a9 9 0 1 1 16-4Z"/><path d="M9 9a2.5 2.5 0 1 1 4 2l-1.5 1.2M11.5 15h.01"/></svg>Starting in the kitchen and facing the refrigerator, how do I reach the sofa?</h2>
+      <div class="scene">
+        <div class="map">
+          <svg viewBox="45 44 632 412" role="img" aria-label="Floor plan showing the route from the kitchen past the dining table to the sofa">
+            <image width="720" height="480" href="static/images/route/plan.webp"/>
+            <defs><path id="path" d="M375 370 Q304 370 239 351 Q231 261 155 191" pathLength="100"/></defs>
+            <use href="#path" class="outline"/>
+            <use href="#path" class="ahead"/>
+            <use href="#path" id="walked" stroke-dasharray="100" stroke-dashoffset="100"/>
+            <g class="pins">
+              <circle cx="375" cy="370" r="7"/><circle cx="239" cy="351" r="7"/><circle cx="155" cy="191" r="7"/>
+            </g>
+            <g class="tag" transform="translate(155 142)"><rect x="-35" y="-14" width="70" height="28" rx="8"/><text y="5">Sofa</text></g>
+            <g class="tag" transform="translate(375 415)"><rect x="-44" y="-14" width="88" height="28" rx="8"/><text y="5">Kitchen</text></g>
+            <g id="cursor" transform="translate(375 370) rotate(0)">
+              <path fill="#008778" fill-opacity=".22" d="M0 0 -33 -50Q0 -66 33 -50Z"/>
+              <circle fill="#007e70" stroke="white" stroke-width="3" r="17"/>
+              <path fill="white" d="M0 -11 9 8 0 4 -9 8Z"/>
+            </g>
+          </svg>
+        </div>
+        <div class="camera">
+          <img id="frame" src="static/images/route/kitchen.webp" alt="The refrigerator in front of the starting position in the kitchen" fetchpriority="high">
+          <span id="source">Observed view</span>
+          <span id="step-count">01 / 05</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="dark" id="play" aria-label="Play route"><svg aria-hidden="true"><use href="#start"/></svg></button>
+        <div class="stops" role="group" aria-label="Route steps">
+          <button aria-pressed="true">Start</button><button>Turn left</button><button>Move to table</button><button>Turn right</button><button>Reach sofa</button>
+        </div>
+      </div>
+      <figcaption id="route-caption" aria-live="polite"></figcaption>
+    </figure>
+    <div class="abstract">
+      <h2>Abstract</h2>
+      <p>A video can show every object in a question yet omit the viewpoint needed to answer it. LSM-VLM combines a long-term scene graph with a short-term bird's-eye-view map for 3D spatial reasoning. A vision-language model selects a target node in the graph. If the video covers the target pose, the system retrieves a frame. Otherwise, a world model generates views along a path planned on the map.</p>
+      <p>To limit the effect of hallucinations, we update map cells using geometric confidence and admit objects to the graph only when the map supports them. Reusing observed views reduces world-model calls from 2.4 to 1.7 per question on VSI-Bench. With Qwen3-VL-8B, LSM-VLM scores 69.2% on VSI-Bench and 63.6% on SQA3D. It gains 7.7 points over the fine-tuned backbone on VSI-Bench, including 27.4 on relative direction and 18.8 on route planning.</p>
+    </div>
+  </section>
+  <section id="method" class="tint">
+    <div class="wrap">
+      <h2>How LSM-VLM works</h2>
+      <div class="method-grid">
+        <ol>
+          <li><h3>Build two spatial memories</h3>VGGT reconstructs the scene and SAM 3 segments objects. A long-term graph tracks objects and their relations. A local bird’s-eye view (BEV) records occupancy, semantics and confidence in a 161 × 161 grid of 5 cm cells.</li>
+          <li><h3>Retrieve or generate a view</h3>Qwen3-VL-8B-Instruct selects a target node. If a video frame lies within 1 m and 45° of the target pose, the system retrieves it. Otherwise, a planner finds a path on the map and Stable Virtual Camera generates new views.</li>
+          <li><h3>Check evidence before updating</h3>The map uses geometric confidence at each action step. Every four steps and at the end of a rollout, the system checks pending objects against the map before adding them to the graph. The VLM answers after up to four rounds.</li>
+        </ol>
+        <figure>
+          <button type="button" class="zoom" aria-label="Enlarge the LSM-VLM pipeline" aria-haspopup="dialog">
+            <img src="static/images/pipeline.png" loading="lazy" alt="Pipeline from input video through the scene graph, BEV map, view selection and gated memory updates to an answer">
+            <svg aria-hidden="true"><use href="#expand"/></svg>
+          </button>
+        </figure>
+      </div>
+    </div>
+  </section>
+  <section id="cases" class="wrap">
+    <h2>Case studies</h2>
+    <div class="switch" role="group" aria-label="Select a case">
+      <button aria-pressed="true">Relative direction</button><button aria-pressed="false">Route planning</button>
+    </div>
+    <article id="case" aria-live="polite"></article>
+  </section>
+  <section id="results" class="tint">
+    <div class="wrap">
+      <h2>Results</h2>
+      <div class="numbers">
+        <div><strong>69.2%</strong>VSI-Bench average</div>
+        <div><strong>63.6%</strong>SQA3D EM-1</div>
+        <div><strong>+27.4 <small>pts</small></strong>Relative direction</div>
+        <div><strong>+18.8 <small>pts</small></strong>Route planning</div>
+      </div>
+      <p>Compared with the fine-tuned Qwen3-VL-8B backbone, LSM-VLM gains 7.7 points on average across eight VSI-Bench tasks. The largest gains come from questions that require reasoning from a different viewpoint.</p>
+      <div class="chart">
+        <div class="chart-header">
+          <h3>VSI-Bench by task</h3>
+          <label>Compare with
+            <select id="baseline">
+              <option value="backbone">Fine-tuned backbone</option>
+              <option value="static">Graph + BEV map</option>
+              <option value="frozen">No recurrent updates</option>
+            </select>
+          </label>
+        </div>
+        <table>
+          <caption class="sr">VSI-Bench scores in percent and differences in percentage points</caption>
+          <thead><tr><th scope="col">Task</th><th class="bars" scope="col">Score (%)</th><th scope="col"><i></i>Baseline</th><th scope="col"><i></i>LSM-VLM</th><th scope="col">Δ (pts)</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+        <p class="note">Unweighted average across eight tasks. Mean relative accuracy for numerical questions and accuracy for multiple-choice questions.</p>
+      </div>
+      <div class="cost">
+        <div>
+          <h3>Inference cost</h3>
+          <p>Two rounds reach 69.0% on VSI-Bench. Raising the limit to four adds 0.2 points and 11.6 seconds per question. The system can stop early or retrieve an existing view, so some rounds require no world-model call.</p>
+          <p class="note">Timing excludes the initial text-only anchoring call.</p>
+        </div>
+        <table>
+          <caption class="sr">Effect of the maximum number of rounds on VSI-Bench</caption>
+          <thead><tr><th scope="col">Max rounds</th><th scope="col">Score</th><th scope="col">Mean calls</th><th scope="col">Time / question</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">0</th><td>64.3%</td><td>0</td><td>33.8 s</td></tr>
+            <tr><th scope="row">1</th><td>68.3%</td><td>0.7</td><td>53.8 s</td></tr>
+            <tr><th scope="row">2</th><td>69.0%</td><td>1.3</td><td>70.5 s</td></tr>
+            <tr><th scope="row">4</th><td>69.2%</td><td>1.7</td><td>82.1 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <section id="citation" class="wrap">
+    <div class="chart-header">
+      <h2>BibTeX</h2>
+      <button class="pill dark" id="copy-button"><svg aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">Copy BibTeX</span></button>
+    </div>
+    <pre><code id="bib">@misc{liu2026lsmvlm,
+  title = {{LSM-VLM}: Combining Long- and Short-Term Memory with a World Model for {3D} Spatial Reasoning},
+  author = {Liu, Jiageng and Savaliya, Nirav and Siddiqui, Faizan and Chada, Sahith Reddy and Sachdeva, Enna},
+  year = {2026},
+  url = {https://lsm-vlm.github.io/demo/},
+  note = {Preprint}
+}</code></pre>
+  </section>
+</main>
+<footer class="wrap"><a class="brand" href="#top"><img src="static/images/favicon.svg" width="24" height="24" alt="">LSM-VLM</a><a href="#top">Back to top ↑</a></footer>
+<dialog aria-label="Enlarged figure"><button aria-label="Close figure">×</button><img alt=""></dialog>
+</body>
+</html>
